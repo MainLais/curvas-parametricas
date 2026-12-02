@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Graficador Paramétrico 2D / 3D</title>
+  <link rel="stylesheet" href="style.css" />
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+  <script src="https://unpkg.com/mathjs@12.4.1/lib/browser/math.js"></script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="panel">
+    <div class="panel-header">
+      <h1>Graficador paramétrico</h1>
+      <button type="button" id="btn-collapse" class="icon-btn" aria-expanded="true" aria-controls="panel-content">Ocultar controles</button>
+    </div>
+
+    <div id="panel-content">
+      <button type="button" id="btn-ai-mode" class="secondary-btn">Crear una figura con IA</button>
+      <section id="ai-mode" class="ai-mode hidden" aria-labelledby="ai-title">
+        <h2 id="ai-title">Diseña con OpenAI</h2>
+        <label for="ai-description">Describe la figura o sus curvas</label>
+        <textarea id="ai-description" maxlength="800" placeholder="Ejemplo: una figura 3D con varias curvas unidas por aristas"></textarea>
+        <div class="input-group">
+          <label for="ai-dimension">Dimensión</label>
+          <select id="ai-dimension">
+            <option value="2d">2D</option>
+            <option value="3d" selected>3D</option>
+          </select>
+        </div>
+        <button type="button" id="btn-ai-generate">Generar y graficar</button>
+        <p id="ai-status" class="ai-status" role="status" aria-live="polite"></p>
+        <pre id="ai-formulas" class="ai-formulas hidden"></pre>
+        <p class="ai-privacy">Las figuras se generan desde el backend local. Cuando se usa OpenAI, la descripción se envía a OpenAI; la clave API nunca se envía al navegador.</p>
+      </section>
+
+      <div class="input-group">
+        <label for="preset-select">Forma</label>
+        <select id="preset-select">
+          <optgroup label="Arte matemático 2D">
+            <option value="circle2d">Círculo · 2D</option>
+            <option value="flower2d">Flor con pétalos · 2D</option>
+            <option value="heart2d">Corazón · 2D</option>
+            <option value="lissajous2d">Lissajous · 2D</option>
+            <option value="hypotrochoid2d">Hipotrocoide (espirógrafo) · 2D</option>
+          </optgroup>
+          <optgroup label="Arte matemático 3D">
+            <option value="circle3d">Círculo inclinado · 3D</option>
+            <option value="flower3d">Flor tridimensional · 3D</option>
+            <option value="heart3d">Corazón ondulado · 3D</option>
+            <option value="lissajous3d">Lissajous espacial · 3D</option>
+            <option value="sphericalSpiral3d">Espiral sobre esfera · 3D</option>
+            <option value="sphere3d">Esfera sólida · 3D</option>
+            <option value="cube3d">Cubo sólido · 3D</option>
+            <option value="torusKnot3d" selected>Nudo tórico · 3D</option>
+          </optgroup>
+          <optgroup label="Fractales geométricos 3D">
+            <option value="treeFractal3d">Árbol fractal · 3D</option>
+            <option value="sierpinski3d">Sierpinski · 3D</option>
+          </optgroup>
+        </select>
+      </div>
+      <div id="parameter-controls" class="parameter-controls"></div>
+      <div id="fractal-detail-control" class="parameter-row fractal-detail-control hidden">
+          <label for="fractal-detail">Detalle según zoom: <output id="fractal-detail-value">Medio</output></label>
+          <input type="range" id="fractal-detail" min="1" max="5" step="1" value="3" />
+          <output id="fractal-detail-status" class="fractal-detail-status" aria-live="polite"></output>
+      </div>
+      <section class="curve-editor" aria-label="Expresiones paramétricas">
+        <div class="formula-list-header">
+          <strong>Expresiones paramétricas</strong>
+          <output id="formula-count" aria-live="polite"></output>
+        </div>
+        <p class="formula-list-help">Cada bloque define una curva. Escribe una fórmula en el último bloque vacío para crear otra automáticamente.</p>
+        <div id="formula-list" class="formula-list"></div>
+        <label class="checkbox-label" for="show-nodes">
+          <input type="checkbox" id="show-nodes" />
+          Mostrar nodos de extremos y uniones
+        </label>
+      </section>
+
+      <div class="mode-switch">
+        <button type="button" id="btn-2d" class="mode-btn">Modo 2D</button>
+        <button type="button" id="btn-3d" class="mode-btn active">Modo 3D</button>
+        <button type="button" id="btn-fractal" class="mode-btn">Fractales 3D</button>
+      </div>
+
+      <div id="object-type-control" class="input-group hidden">
+        <label for="object-type">Objeto</label>
+        <select id="object-type">
+          <option value="curve">Curva paramétrica (t)</option>
+          <option value="surface">Superficie paramétrica (u, v)</option>
+        </select>
+      </div>
+      <section id="parametric-surface-editor" class="surface-editor hidden" aria-label="Superficie paramétrica">
+        <div class="input-group">
+          <label for="surface-x">x(u, v) =</label>
+          <input type="text" id="surface-x" />
+        </div>
+        <div class="input-group">
+          <label for="surface-y">y(u, v) =</label>
+          <input type="text" id="surface-y" />
+        </div>
+        <div class="input-group">
+          <label for="surface-z">z(u, v) =</label>
+          <input type="text" id="surface-z" />
+        </div>
+        <div class="surface-range-grid">
+          <label>u ∈ [</label>
+          <input type="text" id="surface-u-min" aria-label="Límite mínimo de u" />
+          <span>,</span>
+          <input type="text" id="surface-u-max" aria-label="Límite máximo de u" />
+          <span>]</span>
+          <label>v ∈ [</label>
+          <input type="text" id="surface-v-min" aria-label="Límite mínimo de v" />
+          <span>,</span>
+          <input type="text" id="surface-v-max" aria-label="Límite máximo de v" />
+          <span>]</span>
+        </div>
+        <div class="surface-resolution">
+          <label for="surface-u-segments">Resolución u</label>
+          <input type="number" id="surface-u-segments" min="2" max="256" step="1" value="64" />
+          <label for="surface-v-segments">Resolución v</label>
+          <input type="number" id="surface-v-segments" min="2" max="256" step="1" value="32" />
+        </div>
+        <label class="checkbox-label" for="surface-wireframe">
+          <input type="checkbox" id="surface-wireframe" />
+          Mostrar malla
+        </label>
+        <label class="surface-opacity-label" for="parametric-surface-opacity">Opacidad de superficie</label>
+        <input type="range" id="parametric-surface-opacity" min="0.1" max="1" value="0.8" step="0.05" />
+      </section>
+
+      <div class="input-group">
+        <label for="color-style">Color</label>
+        <select id="color-style">
+          <option value="parameter">Degradado por parámetro</option>
+          <option value="speed">Degradado por velocidad</option>
+          <option value="solid">Color sólido</option>
+        </select>
+      </div>
+      <div class="input-group color-picker-row">
+        <label for="line-color">Color de línea</label>
+        <input type="color" id="line-color" value="#2878c7" />
+      </div>
+
+      <div class="arc-length">
+        <span>Longitud aproximada</span>
+        <strong id="arc-length">—</strong>
+      </div>
+
+      <div class="parameter-control">
+        <label for="parameter-slider" id="parameter-label">Punto móvil · t = <output id="parameter-value">0</output></label>
+        <input type="range" id="parameter-slider" min="0" max="1000" value="0" step="1" />
+      </div>
+
+      <div class="motion-controls">
+        <button type="button" id="btn-play" class="secondary-btn">Animar punto</button>
+        <label class="checkbox-label" for="show-normal">
+          <input type="checkbox" id="show-normal" />
+          Mostrar normal
+        </label>
+      </div>
+      <label class="checkbox-label trail-toggle" for="show-trail">
+        <input type="checkbox" id="show-trail" checked />
+        Mostrar estela
+      </label>
+      <p class="vector-legend">Tangente naranja · Normal violeta</p>
+
+      <div id="fill-control" class="fill-control">
+        <button type="button" id="btn-fill" class="secondary-btn" aria-pressed="false">Mostrar superficie 3D</button>
+        <label for="surface-opacity">Opacidad de superficie</label>
+        <input type="range" id="surface-opacity" min="0.1" max="1" value="0.35" step="0.05" />
+      </div>
+
+      <button type="button" id="btn-center" class="secondary-btn">Centrar vista</button>
+      <button type="button" id="btn-plot">Graficar Curva</button>
+      <button type="button" id="btn-skip" class="skip-btn hidden">Saltar animación</button>
+      <p id="error-msg" class="error"></p>
+    </div>
+  </div>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
