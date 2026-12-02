@@ -719,9 +719,10 @@ class GraphHandler(SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    host = os.environ.get("HOST", "0.0.0.0")
     port = int(os.environ.get("PORT", "8000"))
-    server = ThreadingHTTPServer(("127.0.0.1", port), GraphHandler)
-    print(f"Graficador disponible en http://127.0.0.1:{port}")
+    server = ThreadingHTTPServer((host, port), GraphHandler)
+    print(f"Graficador disponible en http://{host}:{port}")
     print("Detén el servidor con Ctrl+C.")
     try:
         server.serve_forever()
